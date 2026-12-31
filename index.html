@@ -297,6 +297,7 @@ ${G.length||R.length?`<section class="hero"><div><span>Objetivos</span><strong>$
 
 rincon(){const Q=['¿Qué ha merecido la pena hoy?','¿Qué te ha hecho reír?','¿Qué quieres soltar antes de dormir?','¿A quién le darías las gracias?','¿Qué has aprendido esta semana?','¿Qué te apetece crear?','¿Qué necesitas mañana?'][pd(today()).getDay()];
 return`<div class="head"><h1>Mi rincón</h1></div><button class="hero" style="width:100%" ${A('prompt',Q)}><div class="big"><span>Pregunta de hoy</span><strong>${Q}</strong></div><div style="font-weight:700">Escribir</div></button>
+${Object.entries(BR).filter(([,b])=>b.k==='note'&&(!b.id||find('note',b.id))).map(([key,b])=>`<button class="note" ${A('br',key)}><small style="color:var(--act);font-weight:600">Borrador sin guardar</small><br><b>${esc(b.v.t||b.t||(b.id&&find('note',b.id).t)||'Sin título')}</b>${b.v.body?`<p>${esc(b.v.body)}</p>`:''}</button>`).join('')}
 <div class="fl" style="margin-bottom:16px"><input id="q" type="search" placeholder="Buscar en tus notas" aria-label="Buscar notas" value="${esc(S.q)}" style="flex:1 1 220px">${['',...TAGS].map(t=>`<button class="btn" ${A('tag',t)} aria-pressed="${S.tag===t}">${t||'Todo'}</button>`).join('')}</div><div id="nl">${notes()}</div>`}};
 function lastW(d){return list('day').filter(x=>x.weight&&x.d<=d).sort((a,b)=>b.d.localeCompare(a.d))[0]?.weight||70}
 function lanes(O){let g=[],end=-1;const out=[],close=()=>{const w=Math.max(0,...g.map(o=>o.l))+1;g.forEach(o=>o.w=w);out.push(...g);g=[]};
@@ -340,8 +341,17 @@ function render(){
 /* ---------- Formulario ---------- */
 let form=null,canAI=false;
 const defs=k=>({k,d:S.v==='agenda'||S.v==='bienestar'?S.day:k==='tx'&&S.m!==today().slice(0,7)?S.m+'-01':k==='event'?'':today(),start:today(),from:'09:00',to:'10:00',n:30,dom:1,area:k==='event'?'Trabajo':'Personal',type:k==='health'?'Deporte':'Gasto',cat:'Comida',tag:S.tag||'Diario',days:[],saved:0,rep:'No se repite',pri:'Normal'});
-function open(k,o,vals,pick){form={k,id:o?.id,pick};const v={...defs(k),...o,...(k==='rtask'&&o?{d:o.start}:null),...vals};if(k==='event'&&!o&&!v.d&&!v.days.length)v.d=S.v==='agenda'?S.day:today();
+/* Borradores: lo escrito y no guardado, solo los campos cambiados. Uno por tipo nuevo, por pregunta y por elemento editado */
+const BK='corner_borradores';let BR={},BD=null;try{const x=JSON.parse(localStorage.getItem(BK));if(x&&typeof x==='object'&&!Array.isArray(x))BR=x}catch{}
+const setBR=(key,x)=>{x?BR[key]=x:delete BR[key];try{localStorage.setItem(BK,JSON.stringify(BR))}catch{}};
+const canon=x=>Array.isArray(x)?x.map(q=>q?.t??q).join('\n'):String(x??'');
+function borrador(){if(!form)return;const now=vals(),v={};for(const c in now)if(canon(now[c])!==canon(form.base[c]))v[c]=now[c];
+  setBR(form.key,Object.keys(v).length?{k:form.k,id:form.id||'',t:form.ini?.t||'',v}:null)}
+function abrirBR(key){const b=BR[key];if(!b)return;const o=b.id?find(b.k,b.id):null;if(b.id&&!o){setBR(key,null);return}open(b.k,o,b.t?{t:b.t,tag:'Diario'}:null)}
+function open(k,o,vals,pick,cambio){const ini=cambio?null:vals;form={k,id:o?.id,pick,ini,key:k+(o?' '+o.id:ini?.t?'|'+ini.t:'')};BD=form.key;let v={...defs(k),...o,...(k==='rtask'&&o?{d:o.start}:null),...ini};const hay=!cambio&&BR[form.key];if(k==='event'&&!o&&!v.d&&!v.days.length)v.d=S.v==='agenda'?S.day:today();
+  form.base=v;v={...v,...vals,...(hay?hay.v:null)};
   $('dlg').innerHTML=`<form id="frm"><div class="fl" style="justify-content:space-between"><h2 id="dt">${o?'Editar':'Añadir'}: ${K[k][0].toLowerCase()}</h2><button type="button" class="x" ${A('close')} aria-label="Cerrar">×</button></div>
+${hay?`<div class="fl" style="justify-content:space-between"><span class="mut sm">Has recuperado tu borrador.</span><button type="button" class="lnk" ${A('nobr')}>Descartar</button></div>`:''}
 ${pick?`<button type="button" class="btn" ${A('foto')}>Leerlo de una foto</button><label>Qué quieres añadir<select id="f-kind">${Object.entries(K).filter(([a])=>a!=='rtask').map(([a,b])=>`<option value="${a}" ${a===k?'selected':''}>${b[0]}</option>`).join('')}</select></label>`:''}
 ${K[k][1].map(([n,l,t,op,rq])=>{const id='f-'+n,x=v[n]??'',r=rq?'required':'';
 if(t==='days')return`<fieldset id="f-days" ${K[k][1]===TF&&v.rep!=='Cada semana'?'hidden':''}><legend>${l}</legend><div class="dys">${D7.map((q,i)=>`<label><input type="checkbox" id="f-day${i}" ${x.includes?.(i)?'checked':''} aria-label="${f(add('2024-01-01',i),{weekday:'long'})}"><span>${q}</span></label>`).join('')}</div></fieldset>`;
@@ -369,7 +379,7 @@ function norm(k,o,old){const n={...old,k,id:old?.id||uid()},bad=m=>{throw Error(
 function store(n,old){if(old&&(old.k!==n.k||old.id!==n.id))drop(old),put(n);else put(n,old)}
 function save(){const k=form.k,old=form.id?find(k,form.id):null;let n;
   try{n=norm(k,vals(),old)}catch(e){$('fe').textContent=e.message;$('fe').hidden=false;return}
-  store(n,old);form=null;$('dlg').close();render();toast(k==='tx'&&n.d.slice(0,7)!==S.m?'Guardado en '+fm(n.d.slice(0,7)):'Guardado')}
+  setBR(form.key,null);BD=null;store(n,old);form=null;$('dlg').close();render();toast(k==='tx'&&n.d.slice(0,7)!==S.m?'Guardado en '+fm(n.d.slice(0,7)):'Guardado')}
 function tog(k,id,d){const h=find(k,id);if(!h)return;const log={...h.log};log[d]?delete log[d]:log[d]=1;put({...h,log})}
 
 function pay(id,m,on){const r=find('fixed',id),x=monthTx(m).find(x=>x.fx===id);if(!on)return x&&drop(x);if(x||!r)return;const e=new Date(+m.slice(0,4),+m.slice(5),0).getDate();put({k:'tx',id:uid(),fx:id,type:r.type,t:r.t,amt:r.amt,cat:r.cat,d:m+'-'+p2(Math.min(e,r.dom))})}
@@ -562,7 +572,7 @@ view:i=>{const was=S.v;S.v=i;if(i==='bienestar'&&S.day>today())S.day=today();
 retry:()=>{banner('Guardando…');for(const id of pend.keys())flush(id);return 1},
 new:i=>{open(i);return 1},prompt:i=>{open('note',null,{t:i,tag:'Diario'});return 1},close:()=>{form=null;$('dlg').close();return 1},
 edit:i=>{const[k,id]=i.split(' '),o=find(k,id);$('sd').close();if(o)open(k,o);return 1},
-del:i=>{const[k,id]=i.split(' '),o=find(k,id);if(!o)return;form=null;if($('dlg').open)$('dlg').close();drop(o);toast(k==='rtask'?'Borrada con todas sus repeticiones':'Borrado',()=>put(o))},
+del:i=>{const[k,id]=i.split(' '),o=find(k,id);if(!o)return;setBR(k+' '+id,null);BD=null;form=null;if($('dlg').open)$('dlg').close();drop(o);toast(k==='rtask'?'Borrada con todas sus repeticiones':'Borrado',()=>put(o))},
 quick:i=>{const n=i.indexOf(' '),k=i.slice(0,n),t=i.slice(n+1);if(k==='health'){open(k,null,{t});return 1}const o={...defs(k)},r={k,id:uid(),t};for(const[a]of K[k][1])if(a!=='t'&&o[a]!=null)r[a]=o[a];put(norm(k,r))},
 task:i=>{const t=find('task',i);put(check(t,!t.done))},move:i=>{const t=find('task',i);put({...t,d:today()},t)},
 hab:i=>tog('habit',...i.split(' ')),rt:i=>tog('rtask',...i.split(' ')),reto:i=>tog('reto',...i.split(' ')),
@@ -574,6 +584,8 @@ pay:i=>pay(i,S.m,!monthTx(S.m).some(x=>x.fx===i)),
 shut:()=>{for(const i of['sd','cd','ad','pd','gd'])$(i).close();return 1},
 search:()=>{$('sd').showModal();$('gq').select();results();return 1},
 tema:i=>{tema=i;try{localStorage.setItem(TEMA,i)}catch{}ponTema();verTema();return 1},
+nobr:()=>{const F=form,key=F.key;setBR(key,null);open(F.k,F.id?find(F.k,F.id):null,F.ini,F.pick);return 1},
+br:i=>{abrirBR(i);return $('dlg').open},
 nuevo:()=>{if(ready)open('task',null,null,1);return 1},
 guia:()=>{$('cd').close();$('gl').innerHTML=VIEWS.map(([k,l])=>`<li><b>${l}</b><small>${QUE[k][1]}</small></li>`).join('');$('gd').showModal();$('gd').scrollTop=0;return 1},
 luego:()=>{const c=copia();c.p=add(today(),3);guardaCopia(c)},
@@ -603,8 +615,9 @@ for(const i of['pcam','pgal'])$(i).addEventListener('change',e=>{const x=e.targe
 $('pr').addEventListener('input',e=>{const[i,c]=(e.target.dataset.p||'').split(' ');if(c)P.items[i].v[c]=e.target.value});
 $('pd').addEventListener('close',()=>{P={n:P.n+1}});
 $('dlg').addEventListener('submit',e=>{e.preventDefault();save()});
-$('dlg').addEventListener('close',()=>{if(!$('dlg').open)form=null});
-$('dlg').addEventListener('change',e=>{if(e.target.id==='f-rep')$('f-days').hidden=e.target.value!=='Cada semana';if(e.target.id==='f-kind'){const t=$('f-t')?.value,k=e.target.value;open(k,null,t?{t}:null,1);$('f-kind').focus()}});
+$('dlg').addEventListener('input',borrador);
+$('dlg').addEventListener('close',()=>{if($('dlg').open)return;form=null;const k=BD;BD=null;if(k&&BR[k]){toast('Guardado como borrador');if(S.v==='rincon')render()}});
+$('dlg').addEventListener('change',e=>{if(e.target.id==='f-rep')$('f-days').hidden=e.target.value!=='Cada semana';if(e.target.id==='f-kind'){const t=$('f-t')?.value,k=e.target.value;if(!BR[form.key]?.v.body)setBR(form.key,null);if(t&&!BR[k]){open(k,null,{t},1,1);borrador()}else open(k,null,null,1);$('f-kind').focus()}});
 $('view').addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('nl').innerHTML=notes()}if(e.target.id==='tq'){S.tq=e.target.value;$('txl').innerHTML=txl(monthTx(S.m).sort((a,b)=>b.d.localeCompare(a.d)||b.id.localeCompare(a.id)))}});
 const route=()=>{const h=location.hash.slice(1);if(V[h])S.v=h};
 addEventListener('hashchange',()=>{const was=S.v;S.v='inicio';route();if(S.v!==was)scrollTo(0,0);render()});
