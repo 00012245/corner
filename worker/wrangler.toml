@@ -1,0 +1,8 @@
+name = "corner-secretario"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Dirección donde está subida la app, sin barra final
+ALLOWED_ORIGIN = "https://00012245.github.io"
+# Secretos (nunca aquí): ANTHROPIC_API_KEY y CORNER_TOKEN
