@@ -610,8 +610,10 @@ function oldCorner(){const o=JSON.parse(localStorage.getItem('corner_v1')||'null
   if(o.piggy&&(o.piggy.saved!==120||o.piggy.goal!==1000))add1('pot',{t:'Mi hucha',goal:o.piggy.goal,saved:o.piggy.saved})}
 function local(msg){try{const v=localStorage.getItem(LS)??localStorage.getItem('life_os_v2');if(v)base=new Map(JSON.parse(v));else oldCorner()}catch{}if(msg)banner(msg);go()}
 /* Fuera de Claude: app instalable, con los datos en este dispositivo */
+/* Secretario y lectura de fotos con IA: ponlo en true cuando el Worker esté desplegado */
+const IA=false;
 function pwa(){
-  $('sf').hidden=false;canAI=true;$('aibtn').hidden=!ready;linkWorker();micWeb();
+  if(IA){$('sf').hidden=false;canAI=true;$('aibtn').hidden=!ready;linkWorker()}micWeb();
   $('where').textContent='Tus datos se guardan solo en este dispositivo. Descarga una copia de vez en cuando.';
   addEventListener('storage',e=>{if(e.key===LS){try{base=new Map(JSON.parse(e.newValue||'[]'));render()}catch{}}});
   if(!isSecureContext||!location.protocol.startsWith('http'))return;
